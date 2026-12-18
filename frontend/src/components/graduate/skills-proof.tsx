@@ -108,9 +108,13 @@ export function SkillsWithProof({
         <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div>{extra}</div>
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
-            {missingProof ? (
+            {!profile.skills.length ? (
+              <p className="text-sm text-muted-foreground">Add at least one skill, with proof, to continue.</p>
+            ) : missingProof ? (
               <p className="text-sm text-muted-foreground">
-                {missingProof === 1 ? "1 skill still needs proof." : `${missingProof} skills still need proof.`}
+                {missingProof === 1
+                  ? "Upload proof for 1 more skill to continue."
+                  : `Upload proof for ${missingProof} more skills to continue.`}
               </p>
             ) : null}
             <Button

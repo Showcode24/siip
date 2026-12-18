@@ -12,7 +12,7 @@ import { FileText, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import type { z } from "zod";
+import { z } from "zod";
 import { graduateApi } from "@/client/api/graduate";
 import { errorMessage } from "@/client/api/http";
 import type { GraduateProfile } from "@/client/api/types";
@@ -67,14 +67,41 @@ function useDraft<T extends FieldValues>(key: string, form: UseFormReturn<T>) {
   return () => localStorage.removeItem(storageKey);
 }
 
+/**
+ * Drop-downs and number fields. Left blank (or hidden, like State outside
+ * Nigeria or Degree class for students) their value is "", which the rules
+ * reject without showing an error, so "Save and continue" did nothing. Blank
+ * means "not chosen" (null); required ones are checked with a clear message.
+ */
+const CHOICE_FIELDS = new Set([
+  "country",
+  "stateOfResidence",
+  "internType",
+  "workPreference",
+  "availability",
+  "degreeClass",
+  "graduationYear",
+  "nyscStatus",
+  "visibility",
+]);
+const blankChoicesToNull = (v: unknown) =>
+  v && typeof v === "object"
+    ? Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, CHOICE_FIELDS.has(k) && x === "" ? null : x]),
+      )
+    : v;
+
 function useSectionForm<K extends keyof ProfileInput>(key: string, keys: K[], profile: GraduateProfile) {
   // pick() needs a literal mask; the keys are checked by the K constraint above.
-  const schema = updateProfileSchema.pick(Object.fromEntries(keys.map((k) => [k, true])) as never);
+  const schema = z.preprocess(
+    blankChoicesToNull,
+    updateProfileSchema.pick(Object.fromEntries(keys.map((k) => [k, true])) as never),
+  );
   const defaults = Object.fromEntries(
     keys.map((k) => [k, (profile as unknown as Record<string, unknown>)[k as string] ?? ""]),
   ) as Pick<ProfileInput, K>;
   const form = useForm<Pick<ProfileInput, K>>({
-    resolver: zodResolver(schema) as never,
+    resolver: zodResolver(schema as never) as never,
     mode: "onTouched",
     defaultValues: defaults as never,
   });
@@ -129,6 +156,7 @@ export function PersonalSection({ profile, onSaved, submitLabel, extra }: Sectio
       noValidate
       className="grid gap-5"
       onSubmit={handleSubmit(async (v) => {
+        if (!v.country) return setError("country", { message: "Choose your country" });
         try {
           await save.mutateAsync(nullIfEmpty(v));
           clearDraft();
@@ -235,7 +263,9 @@ export function WorkSection({ profile, onSaved, submitLabel, extra }: SectionPro
         if (v.internType === "NYSC_CORPS_MEMBER" && !v.nyscStateCode) {
           return setError("nyscStateCode", { message: "Enter your state code" });
         }
+        if (!v.internType) return setError("internType", { message: "Choose which describes you" });
         if (!v.workPreference) return setError("workPreference", { message: "Choose how you want to work" });
+        if (!v.availability) return setError("availability", { message: "Choose when you can work" });
         try {
           await save.mutateAsync(nullIfEmpty(v));
           clearDraft();
@@ -355,6 +385,11 @@ export function EducationSection({ profile, onSaved, submitLabel, extra }: Secti
       noValidate
       className="grid gap-5"
       onSubmit={handleSubmit(async (v) => {
+        if (!v.graduationYear) {
+          return setError("graduationYear", {
+            message: studying ? "Enter the year you expect to graduate" : "Enter your graduation year",
+          });
+        }
         try {
           await save.mutateAsync(nullIfEmpty(studying ? { ...v, degreeClass: null } : v));
           clearDraft();
